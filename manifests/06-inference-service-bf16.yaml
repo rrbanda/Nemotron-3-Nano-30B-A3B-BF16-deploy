@@ -1,0 +1,54 @@
+# InferenceService for the BF16 variant of Nemotron-3-Nano-30B-A3B
+#
+# Default configuration: 4x GPUs with tensor parallelism.
+# The BF16 model weighs ~59 GiB and requires either:
+#   - 1x GPU with >=80 GB VRAM (H200, A100-80GB) at TP=1
+#   - 2x GPUs with >=48 GB each (e.g., 2x L40S) at TP=2
+#   - 4x GPUs with >=20 GB each at TP=4
+#
+# IMPORTANT: Update nodeSelector and tolerations to match YOUR cluster.
+# To find your GPU node labels and taints:
+#   oc get nodes -l nvidia.com/gpu.present=true \
+#     -o custom-columns='NAME:.metadata.name,GPU:.metadata.labels.nvidia\.com/gpu\.product'
+#   oc describe node <gpu-node> | grep -A5 Taints
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/metrics"
+    prometheus.io/port: "8080"
+    serving.kserve.io/deploymentMode: RawDeployment
+    serving.kserve.io/enable-prometheus-scraping: "true"
+    storage.kserve.io/readonly: "false"
+  labels:
+    opendatahub.io/dashboard: "true"
+  name: nemotron-bf16
+  namespace: nemotron-deploy
+spec:
+  predictor:
+    minReplicas: 1
+    tolerations:
+    # Tolerate GPU node taints — adjust value to match your cluster.
+    # Use "operator: Exists" to tolerate any value for the nvidia.com/gpu key.
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+    # Uncomment and set to target a specific GPU node:
+    # nodeSelector:
+    #   nvidia.com/gpu.product: NVIDIA-H200       # or NVIDIA-A100-SXM4-80GB, etc.
+    imagePullSecrets:
+    - name: rhaiis-pull-secret
+    model:
+      resources:
+        limits:
+          nvidia.com/gpu: "4"
+        requests:
+          nvidia.com/gpu: "4"
+          cpu: "8"
+          memory: "64Gi"
+      runtime: nemotron-bf16
+      modelFormat:
+        name: pytorch
+      storageUri: pvc://nemotron-model-pvc
+    serviceAccountName: nemotron-sa

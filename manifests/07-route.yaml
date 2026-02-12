@@ -1,0 +1,25 @@
+# OpenShift Route for external HTTPS access to the inference endpoint.
+#
+# NOTE: The 03-wait-ready.sh script creates this route automatically when the
+# InferenceService becomes ready. This file is provided as a reference template.
+#
+# For FP8:  name=nemotron-fp8,  service=nemotron-fp8-predictor
+# For BF16: name=nemotron-bf16, service=nemotron-bf16-predictor
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: nemotron-fp8
+  namespace: nemotron-deploy
+  labels:
+    opendatahub.io/dashboard: "true"
+spec:
+  to:
+    kind: Service
+    name: nemotron-fp8-predictor
+    weight: 100
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

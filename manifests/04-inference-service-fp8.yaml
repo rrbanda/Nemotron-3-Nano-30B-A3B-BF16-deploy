@@ -1,0 +1,52 @@
+# InferenceService for the FP8 variant targeting a single L40S GPU.
+#
+# This uses RawDeployment mode (no Knative/serverless) which is the standard
+# pattern for RHOAI KServe deployments.
+#
+# TESTED: Successfully deployed on NVIDIA L40S (g6e.2xlarge, 46 GiB, SM89).
+# Model uses 30.52 GiB GPU memory. Total startup ~6 min (image pull + download + load).
+#
+# To adapt for other GPU types, update:
+#   - nodeSelector: match your GPU's nvidia.com/gpu.product label
+#   - tolerations: match your GPU node's taint value
+#   Example for H100: nodeSelector nvidia.com/gpu.product=NVIDIA-H100-80GB-HBM3
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/metrics"
+    prometheus.io/port: "8080"
+    serving.kserve.io/deploymentMode: RawDeployment
+    serving.kserve.io/enable-prometheus-scraping: "true"
+    storage.kserve.io/readonly: "false"
+  labels:
+    opendatahub.io/dashboard: "true"
+  name: nemotron-fp8
+  namespace: nemotron-deploy
+spec:
+  predictor:
+    minReplicas: 1
+    tolerations:
+    # Tolerate GPU node taint on L40S nodes (g6e instances)
+    - key: nvidia.com/gpu
+      operator: Equal
+      value: l40-gpu
+      effect: NoSchedule
+    nodeSelector:
+      nvidia.com/gpu.product: NVIDIA-L40S
+    imagePullSecrets:
+    - name: rhaiis-pull-secret
+    model:
+      resources:
+        limits:
+          nvidia.com/gpu: "1"
+        requests:
+          nvidia.com/gpu: "1"
+          cpu: "4"
+          memory: "32Gi"
+      runtime: nemotron-fp8
+      modelFormat:
+        name: pytorch
+      storageUri: pvc://nemotron-model-pvc
+    serviceAccountName: nemotron-sa

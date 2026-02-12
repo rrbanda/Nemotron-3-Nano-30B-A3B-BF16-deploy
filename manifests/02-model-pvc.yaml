@@ -1,0 +1,20 @@
+# PersistentVolumeClaim for caching downloaded model weights.
+# The model is downloaded from HuggingFace on first startup and cached here.
+# Subsequent restarts reuse the cached weights for faster startup.
+#
+# Size guide:
+#   - FP8 variant: ~35 GiB (safetensors + config files)
+#   - BF16 variant: ~60 GiB (safetensors + config files)
+#   - 100Gi provides headroom for either variant plus tokenizer/config files
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nemotron-model-pvc
+  namespace: nemotron-deploy
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: gp3-csi

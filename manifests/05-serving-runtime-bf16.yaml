@@ -1,0 +1,85 @@
+# ServingRuntime: vLLM serving the BF16 variant of Nemotron-3-Nano-30B-A3B
+#
+# Uses the RHAIIS Preview image specifically built for Nemotron v3 models.
+# This image has optimized support for the hybrid Mamba+Attention MoE architecture.
+#
+# BF16 is the full-precision variant (~59 GiB model weights). It requires:
+#   - 1x GPU with >=80 GB VRAM (A100-80GB, H100, H200) at TP=1, or
+#   - 2x GPUs with >=48 GB each at TP=2, or
+#   - 4x GPUs with >=20 GB each at TP=4
+#
+# Adjust --tensor-parallel-size to match your GPU count.
+# Default: TP=4 with 4x GPUs (matches the original H200 deployment).
+#
+# Original H200 deployment stats:
+#   - ~14.76 GiB per GPU (4x GPUs), ~59 GiB total
+#   - ~305 tokens/s prompt, ~285 tokens/s generation
+#   - Engine init: ~50 seconds
+apiVersion: serving.kserve.io/v1alpha1
+kind: ServingRuntime
+metadata:
+  annotations:
+    opendatahub.io/template-display-name: "vLLM | Nemotron-3-Nano-30B BF16 TP=4 (RHAIIS Preview)"
+  labels:
+    opendatahub.io/dashboard: "true"
+  name: nemotron-bf16
+  namespace: nemotron-deploy
+spec:
+  builtInAdapter:
+    modelLoadingTimeoutMillis: 1800000
+  containers:
+  - command:
+    - python3
+    - -m
+    - vllm.entrypoints.openai.api_server
+    args:
+    - --model=nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16
+    - --served-model-name=nemotron-nano-v3-bf16
+    - --port=8080
+    - --max-model-len=8192
+    - --uvicorn-log-level=info
+    - --trust-remote-code
+    - --tensor-parallel-size=4
+    - --gpu-memory-utilization=0.92
+    - --max-num-seqs=128
+    - --no-enable-prefix-caching
+    - --disable-log-requests
+    env:
+    - name: HF_HUB_OFFLINE
+      value: "0"
+    - name: HOME
+      value: /mnt/models
+    - name: HF_HOME
+      value: /mnt/models
+    - name: HUGGING_FACE_HUB_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: hf-token
+          key: HF_TOKEN
+    - name: HF_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: hf-token
+          key: HF_TOKEN
+    - name: VLLM_CACHE_DIR
+      value: /mnt/models/.cache/vllm
+    - name: HF_DATASETS_CACHE
+      value: /mnt/models/.cache/huggingface/datasets
+    # RHAIIS Preview image purpose-built for Nemotron v3 hybrid architecture
+    image: "registry.redhat.io/rhaiis-preview/vllm-cuda-rhel9:nvidia-nemotron-v3"
+    name: kserve-container
+    ports:
+    - containerPort: 8080
+      protocol: TCP
+    volumeMounts:
+    - name: shared-memory
+      mountPath: /dev/shm
+  multiModel: false
+  supportedModelFormats:
+  - autoSelect: true
+    name: pytorch
+  volumes:
+  - name: shared-memory
+    emptyDir:
+      medium: Memory
+      sizeLimit: 8Gi
